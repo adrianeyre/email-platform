@@ -1,4 +1,4 @@
-# Proposes updates as pull requests, which .github/workflows/checks.yml then
+# Proposes updates as pull requests, which .github/workflows/ci.yml then
 # checks like any other (#179): the npm packages in the pnpm workspace (the
 # app and packages/email-client, one pnpm-lock.yaml) and the SHA-pinned
 # actions in .github/workflows, whose pins never move unless someone moves

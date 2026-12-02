@@ -10,7 +10,7 @@ Follow [Local setup](README.md#local-setup) in the README. Docker must be runnin
 
 ## Checks
 
-Run these before every push. The pre-commit hook runs lint, Prettier and the tests. Every pull request runs them again in `.github/workflows/checks.yml`, with `pnpm audit` and GitHub's dependency review ([Checks every pull request](docs/operations/website-ci-and-releases.md#checks-every-pull-request)). That is the last time they run before a deploy: the server builds and runs the images and runs no check ([Deploying](docs/operations/deploying.md)).
+Run these before every push. The pre-commit hook runs lint, Prettier and the tests. Every pull request runs them again in `.github/workflows/ci.yml`, with `pnpm audit` and GitHub's dependency review ([Checks every pull request](docs/operations/website-ci-and-releases.md#checks-every-pull-request)). That is the last time they run before a deploy: the server builds and runs the images and runs no check ([Deploying](docs/operations/deploying.md)).
 
 ```sh
 pnpm typecheck

@@ -6,7 +6,7 @@
 # The host builds and runs only the images. It installs no npm package and
 # runs no typecheck, lint or test, so no development dependency ever runs
 # here beside .env and the Docker daemon (#178); those checks run on every
-# pull request before it can reach main (.github/workflows/checks.yml). The
+# pull request before it can reach main (.github/workflows/ci.yml). The
 # checkout must be main itself, with nothing of its own on top, so what is
 # deployed is what was merged. Needs git, docker (with Compose) and curl.
 set -eu

@@ -2,3 +2,5 @@ pnpm-lock.yaml
 src/drizzle/**
 site/dist
 site/stageshow
+# Written by the release workflow (release/publish.ts), not by hand.
+CHANGELOG.md
