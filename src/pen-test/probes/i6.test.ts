@@ -152,11 +152,11 @@ describe("pen test I6 (#108): the workflows", () => {
       const text = workflowText("publish-email-client.yml");
       expect(usesOf(text)).toEqual([
         "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-        "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+        "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
         "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
         "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
         "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-        "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+        "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
         "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
       ]);
       for (const name of allWorkflows()) {
@@ -283,7 +283,7 @@ describe("pen test I6 (#108): the workflows", () => {
     });
 
     // #109 added the pull_request workflow, so this pair has turned, as docs/pen-test/README.md says.
-    it("(regression) runs checks.yml on pull_request, and pages.yml and release.yml on a push to main, publish-email-client.yml only on a tag (#109, #177)", () => {
+    it("(regression) runs ci.yml on pull_request and on a push to main, pages.yml and release.yml on a push to main, publish-email-client.yml only on a tag (#109, #177)", () => {
       const triggers = Object.fromEntries(
         allWorkflows().map((name) => [
           name,
@@ -291,7 +291,7 @@ describe("pen test I6 (#108): the workflows", () => {
         ]),
       );
       expect(triggers).toEqual({
-        "checks.yml": ["pull_request"],
+        "ci.yml": ["push", "pull_request"],
         "pages.yml": ["push", "workflow_dispatch"],
         "release.yml": ["push"],
         "publish-email-client.yml": ["push"],

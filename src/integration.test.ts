@@ -199,7 +199,7 @@ describe.skipIf(!hasContainerRuntime)("the email app", () => {
   beforeAll(async () => {
     [postgres, mailpit] = await Promise.all([
       new PostgreSqlContainer("postgres:18-alpine").start(),
-      new GenericContainer("axllent/mailpit:v1.33.1")
+      new GenericContainer("axllent/mailpit:v1.34.1")
         .withEnvironment({
           MP_SMTP_AUTH_ACCEPT_ANY: "true",
           MP_SMTP_AUTH_ALLOW_INSECURE: "true",

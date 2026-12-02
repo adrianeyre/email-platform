@@ -32,24 +32,29 @@ node site/stageshow/scripts/film.mjs "http://127.0.0.1:4330/" --select '[data-il
 
 ## Checks every pull request
 
-`.github/workflows/checks.yml` runs on every pull request, in separate jobs:
+`.github/workflows/ci.yml` runs on every pull request, and again on `main` after each merge (the README's CI and coverage badges read `main`'s run). Every check is its own job, and the tests are split into eight shards, so they all run side by side and a run takes a few minutes:
 
-| Job               | Runs                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lint              | `pnpm lint`                                                                                                                                 |
-| Typecheck         | `pnpm typecheck`, then the email client's own typecheck                                                                                     |
-| Prettier          | `pnpm prettier`                                                                                                                             |
-| Test              | `pnpm test`, Testcontainers included, with the coverage thresholds `CI` turns on; then the email client's                                   |
-| Audit             | `pnpm audit --audit-level high`                                                                                                             |
-| Dependency review | GitHub's `actions/dependency-review-action`, failing on `high` in runtime and development dependencies; only while the repository is public |
+| Job               | Runs                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint              | `pnpm lint`                                                                                                                                                          |
+| Typecheck         | `pnpm typecheck`                                                                                                                                                     |
+| Prettier          | `pnpm prettier`                                                                                                                                                      |
+| Test (1/8 … 8/8)  | `pnpm test --shard=<n>/8 --reporter=blob`, Testcontainers included, an eighth of the test files each; each hands its blob report on as an artifact                   |
+| Coverage          | `vitest run --merge-reports --coverage` over the shards' reports: the whole suite's coverage, checked against the thresholds `CI` turns on, then uploaded to Codecov |
+| Email client      | the email client's own typecheck and tests                                                                                                                           |
+| Audit             | `pnpm audit --audit-level high`                                                                                                                                      |
+| Dependency review | GitHub's `actions/dependency-review-action`, failing on `high` in runtime and development dependencies; pull requests only, and only while the repository is public  |
+| CI passed         | needs every job above and fails if any failed or was cancelled: the one check to require in the ruleset                                                              |
+
+A shard covers only its share of the files, so the thresholds are not checked in a shard (`TEST_SHARD` is set there) but once, in `Coverage`, against the merged report. The upload to [Codecov](https://codecov.io/gh/adrianeyre/email-platform) needs the repository secret `CODECOV_TOKEN` (from Codecov's settings for the repository); a fork's pull request has no secrets, so a failed upload never fails the run.
 
 The coverage thresholds in `vitest.config.ts` apply only when `CI` is set, so they were first enforced by this workflow. They had been 88% statements and lines and 80% functions; nothing had checked them, and the suite does not meet them (81.9% statements on 21 November 2026, the pen-test harness in `src/pen-test/deployment/` being the least covered); they are now the floor measured when the workflow was added (81% statements and lines, 76% branches and functions). Raise them as coverage rises.
 
 The audit fails on a `high` or `critical` advisory. It reads `pnpm-lock.yaml`, so it sees the whole dependency tree, not only the manifests GitHub's dependency graph reads; it installs nothing, so no dependency code runs in that job. `moderate` and `low` advisories are listed in the job's output but do not fail it. On 21 November 2026 there are three, all `moderate` and all in development tooling: `esbuild` [GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99), `glob` [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) (through Testcontainers) and `minimatch` [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) (through typescript-eslint). No advisory is ignored.
 
-Dependency review reads GitHub's dependency graph, so it needs the dependency graph turned on (Settings → Advanced Security), and on a private repository GitHub Code Security as well; without them the API answers 404 and the job fails with "Dependency review could not obtain dependency data for the specified owner, repository, or revision range.". The audit needs neither. So the job runs only while the repository is public (`if: ${{ !github.event.repository.private }}`): while it is private, the job is skipped, a skipped job reports success, and the ruleset's required `Dependency review` check is met by it. The audit is the gate either way. Making the repository public, or turning on Code Security, brings it back with no change to the workflow.
+Dependency review reads GitHub's dependency graph, so it needs the dependency graph turned on (Settings → Advanced Security), and on a private repository GitHub Code Security as well; without them the API answers 404 and the job fails with "Dependency review could not obtain dependency data for the specified owner, repository, or revision range.". The audit needs neither. So the job runs only while the repository is public (`if: github.event_name == 'pull_request' && !github.event.repository.private`): while it is private, the job is skipped, a skipped job reports success, and `CI passed` is met by it. The audit is the gate either way. Making the repository public, or turning on Code Security, brings it back with no change to the workflow.
 
-The workflow is `pull_request` only, never `pull_request_target`, so the code under review runs with a read-only token and no secrets. Every action is pinned by commit SHA, the token is `contents: read`, and checkout does not keep it in git's config.
+The workflow runs on `pull_request` and on a push to `main`, never `pull_request_target`, so the code under review runs with a read-only token and no secrets. Every action is pinned by commit SHA, the token is `contents: read`, and checkout does not keep it in git's config.
 
 ## Releases
 
@@ -86,7 +91,7 @@ Dependabot proposes these updates itself (below). `src/pen-test/probes/i6.test.t
 
 ## Dependency updates
 
-`.github/dependabot.yml` has Dependabot propose updates every Monday as pull requests, which `checks.yml` checks like any other (#179): the npm packages of the pnpm workspace (the app and `packages/email-client`, one `pnpm-lock.yaml`), grouped into one pull request for production and one for development minor and patch updates, each major on its own; and the SHA-pinned actions, grouped into one. A new release waits seven days (`cooldown`) before it is proposed, so a hijacked release has time to be found and pulled first. Its commits are `build(deps)` and `ci`, which make no release. Security updates, proposed as soon as an advisory is published against a package already in the lockfile, are a repository setting (below).
+`.github/dependabot.yml` has Dependabot propose updates every Monday as pull requests, which `ci.yml` checks like any other (#179): the npm packages of the pnpm workspace (the app and `packages/email-client`, one `pnpm-lock.yaml`), grouped into one pull request for production and one for development minor and patch updates, each major on its own; and the SHA-pinned actions, grouped into one. A new release waits seven days (`cooldown`) before it is proposed, so a hijacked release has time to be found and pulled first. Its commits are `build(deps)` and `ci`, which make no release. Security updates, proposed as soon as an advisory is published against a package already in the lockfile, are a repository setting (below).
 
 TypeScript runs side by side, as [TypeScript 7.0's announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) describes. TypeScript 7.0 ships no compiler API, and typescript-eslint refuses to load without one, so in the root `package.json` `typescript` is an alias for `@typescript/typescript6`, which gives typescript-eslint the 6.0 API, and `@typescript/native` is an alias for `typescript@^7`, whose `tsc` is the one `pnpm typecheck` runs. Don't merge a Dependabot pull request that turns `typescript` back into TypeScript 7: lint stops working. Drop the aliases once typescript-eslint supports TypeScript 7.1's API ([typescript-eslint#10940](https://github.com/typescript-eslint/typescript-eslint/issues/10940)). The email client runs only `tsc`, so it takes TypeScript 7 directly.
 
@@ -138,7 +143,7 @@ These are GitHub settings, not files, so a pull request can't make them; run the
    gh api -X PUT repos/{owner}/{repo}/automated-security-fixes
    ```
 
-5. **Require pull requests and passing checks on `main`** (#178). The server deploys whatever is at the tip of `main` and runs no check itself, so the checks must stand in front of `main`. `release.yml` pushes its release commit straight to `main` with the workflow's token, so the ruleset has to let GitHub Actions (the integration with id 15368) bypass it; check that the next release still pushes after adding it.
+5. **Require pull requests and passing checks on `main`** (#178). The server deploys whatever is at the tip of `main` and runs no check itself, so the checks must stand in front of `main`. `CI passed` needs every job in `ci.yml`, the test shards and coverage included, so it is the only check to require. `release.yml` pushes its release commit straight to `main` with the workflow's token, so the ruleset has to let GitHub Actions (the integration with id 15368) bypass it; check that the next release still pushes after adding it.
 
    ```sh
    gh api -X POST repos/{owner}/{repo}/rulesets --input - <<'EOF'
@@ -151,7 +156,7 @@ These are GitHub settings, not files, so a pull request can't make them; run the
        { "type": "deletion" },
        { "type": "non_fast_forward" },
        { "type": "pull_request", "parameters": { "required_approving_review_count": 0, "dismiss_stale_reviews_on_push": false, "require_code_owner_review": false, "require_last_push_approval": false, "required_review_thread_resolution": false } },
-       { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": false, "required_status_checks": [{ "context": "Lint" }, { "context": "Typecheck" }, { "context": "Prettier" }, { "context": "Test" }, { "context": "Audit" }, { "context": "Dependency review" }] } }
+       { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": false, "required_status_checks": [{ "context": "CI passed" }] } }
      ],
      "bypass_actors": [{ "actor_id": 15368, "actor_type": "Integration", "bypass_mode": "always" }]
    }

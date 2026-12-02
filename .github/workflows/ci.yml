@@ -1,0 +1,314 @@
+# Checks every pull request before it can reach main, and main again after
+# each merge (the README's CI and coverage badges read main's run): lint,
+# typecheck, Prettier, the tests (Testcontainers included, on the runner's
+# Docker), `pnpm audit` and, on a pull request, GitHub's dependency review.
+# These are the only place the checks run: the deploy (ops/deploy-server.sh)
+# installs nothing and runs no check on the production host (#178), so a
+# failing test or a package with a known advisory must be found here, at
+# review.
+#
+# Every check is its own job, and the tests are split into eight shards
+# (Vitest's `--shard`), so they all run side by side and the whole run takes
+# a few minutes, not the five and more the tests took in one job. Each shard
+# writes a blob report; `Coverage` merges them, checks the coverage
+# thresholds in vitest.config.ts against the whole suite, and sends the
+# merged lcov report to Codecov. A shard's number reaches its command through
+# the environment, never through `${{ … }}` in `run:`. `CI passed` needs every
+# job, so it is the one check to require in a ruleset.
+#
+# `pull_request` only, never `pull_request_target`: the code under review
+# runs with a read-only token and no secrets, even from a fork. Node and pnpm
+# come from the pins in package.json. The audit fails on `high` and
+# `critical` advisories (docs/operations/website-ci-and-releases.md).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the checks still running for the old
+# one; every run on main finishes, so each merge has its result and coverage.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+  prettier:
+    name: Prettier
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Prettier
+        run: pnpm prettier
+
+  # A shard of the app's test files each, with coverage, which only
+  # `Coverage` checks against the thresholds (TEST_SHARD is set). Each hands
+  # its blob report on as an artifact. Testcontainers pulls Postgres and
+  # Mailpit on first use.
+  test:
+    name: Test (${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm test --shard="$TEST_SHARD/8" --reporter=blob --reporter=default
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+
+      # .vitest/blob/blob-<shard>-8.json, for `Coverage` to merge.
+      - name: Upload the blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: .vitest/blob/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # Merges the shards' reports: the coverage of the whole suite, checked
+  # against the thresholds in vitest.config.ts (CI is set, TEST_SHARD is not),
+  # then sent to Codecov. The upload needs the CODECOV_TOKEN secret, which a
+  # fork's pull request never has, so a failed upload never fails the run.
+  coverage:
+    name: Coverage
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the blob reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          path: .vitest/blob
+          merge-multiple: true
+
+      - name: Merge the reports and check the coverage
+        run: pnpm vitest run --merge-reports --coverage
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false
+
+  # The email client package's own typecheck and tests: small, so one job.
+  email-client:
+    name: Email client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck the email client
+        run: pnpm --filter @adrianeyre/email-client typecheck
+
+      - name: Test the email client
+        run: pnpm --filter @adrianeyre/email-client test
+
+  # Reads the advisories for every package in pnpm-lock.yaml, the whole tree
+  # and not only the manifests. Nothing is installed, so no dependency code
+  # runs.
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Audit
+        run: pnpm audit --audit-level high
+
+  # GitHub's review of the dependencies the pull request adds or changes,
+  # read from its dependency graph through the API, so nothing is checked
+  # out. The audit above is the check that reads the whole lockfile. A push
+  # to main has nothing to compare, so it runs on pull requests only.
+  #
+  # Runs only while the repository is public: on a private one without GitHub
+  # Code Security the dependency graph API answers 404 and the job would fail
+  # every pull request. Skipped, it reports success, so `CI passed` is still
+  # met; the audit is the gate either way.
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Review dependencies
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development
+
+  # One check for the whole run, to require in a ruleset: it fails when any
+  # job above failed or was cancelled (a skipped job, such as the dependency
+  # review on main, passes). It runs no code of its own.
+  ci-passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs:
+      [
+        lint,
+        typecheck,
+        prettier,
+        test,
+        coverage,
+        email-client,
+        audit,
+        dependency-review,
+      ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job passed
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "A job did not pass: $NEEDS"
+            exit 1
+          fi
+        env:
+          RESULT: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
+          NEEDS: ${{ toJSON(needs) }}

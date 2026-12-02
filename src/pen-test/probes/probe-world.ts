@@ -71,7 +71,7 @@ export const warnIfSkipped = (file: string): void => {
  */
 export const postgresImage = "postgres:18-alpine";
 export const postgresUser = "email_platform";
-export const mailpitImage = "axllent/mailpit:v1.33.1";
+export const mailpitImage = "axllent/mailpit:v1.34.1";
 
 /** The origin the API is built with, as in the pen-test deployment. */
 export const probeAppUrl = new URL("http://localhost:43320");

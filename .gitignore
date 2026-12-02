@@ -18,3 +18,4 @@ key.txt
 .pen-test-deployment/
 site/dist
 .claude/worktrees/
+.vitest

@@ -1,6 +1,6 @@
 # Deploying
 
-The platform runs on one Linux home server under Docker Compose ([ADR 0003](../architectural-decision-record/0003-self-hosted-on-a-home-server-with-docker-compose.md)). A deploy is one command run on the server. Every pull request is checked by `.github/workflows/checks.yml` before it can reach `main` ([Checks every pull request](website-ci-and-releases.md#checks-every-pull-request)), and that is the only place typecheck, lint and the tests run: the server builds and runs only the images. It installs no npm package and runs no check, so no development dependency or test file ever runs beside `.env` and the Docker daemon, which is root's reach over the host ([pen test I6](../pen-test/findings/I6.md), #178).
+The platform runs on one Linux home server under Docker Compose ([ADR 0003](../architectural-decision-record/0003-self-hosted-on-a-home-server-with-docker-compose.md)). A deploy is one command run on the server. Every pull request is checked by `.github/workflows/ci.yml` before it can reach `main` ([Checks every pull request](website-ci-and-releases.md#checks-every-pull-request)), and that is the only place typecheck, lint and the tests run: the server builds and runs only the images. It installs no npm package and runs no check, so no development dependency or test file ever runs beside `.env` and the Docker daemon, which is root's reach over the host ([pen test I6](../pen-test/findings/I6.md), #178).
 
 ## First time
 
@@ -100,7 +100,7 @@ For the backup image, then look up the package versions the new Alpine base carr
 docker run --rm postgres:18-alpine@sha256:<digest> sh -c 'apk update >/dev/null && apk policy age rclone'
 ```
 
-Alpine's repository keeps only the newest build of each package, so when it publishes a new `age` or `rclone` the pinned one is gone, and `docker compose build` stops at `apk add` with `unable to select packages`. That is the pin working: nothing changes until the versions are bumped in the checkout. Run `pnpm test` after a bump, as `src/backup-restore.test.ts` builds the backup image and runs a backup and a restore with it. The tests' own Testcontainers images (`postgres:18-alpine`, `axllent/mailpit:v1.33.1` in `src/`) are still named by tag.
+Alpine's repository keeps only the newest build of each package, so when it publishes a new `age` or `rclone` the pinned one is gone, and `docker compose build` stops at `apk add` with `unable to select packages`. That is the pin working: nothing changes until the versions are bumped in the checkout. Run `pnpm test` after a bump, as `src/backup-restore.test.ts` builds the backup image and runs a backup and a restore with it. The tests' own Testcontainers images (`postgres:18-alpine`, `axllent/mailpit:v1.34.1` in `src/`) are still named by tag.
 
 Nothing proposes these bumps yet. Dependabot could: a `docker` ecosystem entry in `.github/dependabot.yml` watches `FROM` lines and Compose images and updates digests, though not the `apk` versions.
 
