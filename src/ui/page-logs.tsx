@@ -34,6 +34,7 @@ const StatusBadge = ({ status }: { status: string }) => (
 interface LogFilters {
   search: string;
   status: string;
+  application: string;
   after: string;
   before: string;
 }
@@ -41,6 +42,7 @@ interface LogFilters {
 const emptyFilters: LogFilters = {
   search: "",
   status: "",
+  application: "",
   after: "",
   before: "",
 };
@@ -53,11 +55,13 @@ export const LogsPage = () => {
     `/app/messages${buildQueryString({
       search: filters.search,
       status: filters.status,
+      applicationId: filters.application,
       after: toIsoDateTime(filters.after),
       before: toIsoDateTime(filters.before),
       page: page === 1 ? undefined : page,
     })}`,
   );
+  const applications = useApiData("/app/applications");
   const rows = readRecords(logs.data, "messages");
   const total = readNumber(logs.data, "total") ?? 0;
   const pageSize = readNumber(logs.data, "pageSize") ?? 50;
@@ -94,6 +98,20 @@ export const LogsPage = () => {
             { value: "queued", label: "Queued" },
             { value: "sent", label: "Sent" },
             { value: "failed", label: "Failed" },
+          ]}
+        />
+        <SelectField
+          label="Application"
+          value={draft.application}
+          onChange={(application) => {
+            update({ application });
+          }}
+          options={[
+            { value: "", label: "Any" },
+            ...readRecords(applications.data, "applications").map((row) => ({
+              value: readText(row, "id"),
+              label: readText(row, "name"),
+            })),
           ]}
         />
         <TextField

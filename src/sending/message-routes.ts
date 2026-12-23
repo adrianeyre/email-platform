@@ -218,6 +218,7 @@ export const registerLogRoutes = (
               Type.Literal("failed"),
             ]),
           ),
+          applicationId: Type.Optional(Type.String({ format: "uuid" })),
           after: Type.Optional(logDate),
           before: Type.Optional(logDate),
           page: Type.Optional(
@@ -227,7 +228,7 @@ export const registerLogRoutes = (
       },
     },
     async (request) => {
-      const { search, status, after, before } = request.query;
+      const { search, status, applicationId, after, before } = request.query;
       const page = request.query.page ?? 1;
       const conditions: SQL[] = [];
       if (search !== undefined && search.trim() !== "") {
@@ -238,6 +239,9 @@ export const registerLogRoutes = (
       }
       if (status !== undefined) {
         conditions.push(eq(messages.status, status));
+      }
+      if (applicationId !== undefined) {
+        conditions.push(eq(messages.applicationId, applicationId));
       }
       if (after !== undefined) {
         conditions.push(gte(messages.createdAt, new Date(after)));

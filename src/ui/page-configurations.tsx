@@ -5,7 +5,6 @@ import { readRecords, readText, requestJson } from "./api-client.js";
 import { navigateTo } from "./router.js";
 import {
   AppLink,
-  EmptyState,
   FailureNotice,
   formatDateTime,
   LoadingState,
@@ -16,6 +15,7 @@ import {
   useActionRunner,
 } from "./ui-parts.js";
 import { useApiData } from "./use-api-data.js";
+import { ApplicationList } from "./application-list.js";
 import { ApplicationPicker } from "./application-picker.js";
 
 const api = "/app/configurations";
@@ -42,41 +42,30 @@ export const ConfigurationsPage = () => {
           </AppLink>
         }
       />
-      <LoadingState isLoading={list.isLoading} />
-      <FailureNotice error={list.error} />
-      {rows.length === 0 && !list.isLoading ? (
-        <EmptyState>No configurations yet.</EmptyState>
-      ) : (
-        <div
-          className="table-scroll"
-          role="region"
-          aria-label="Configurations"
-          tabIndex={0}
-        >
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">From</th>
-                <th scope="col">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={readText(row, "id")}>
-                  <td>
-                    <AppLink href={`/configurations/${readText(row, "id")}`}>
-                      {readText(row, "name")}
-                    </AppLink>
-                  </td>
-                  <td>{describeFrom(row)}</td>
-                  <td>{formatDateTime(readText(row, "updatedAt"))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <ApplicationList
+        list={list}
+        rows={rows}
+        plural="configurations"
+        textOf={(row) => `${readText(row, "name")} ${describeFrom(row)}`}
+        head={
+          <>
+            <th scope="col">Name</th>
+            <th scope="col">From</th>
+            <th scope="col">Updated</th>
+          </>
+        }
+        renderRow={(row) => (
+          <>
+            <td>
+              <AppLink href={`/configurations/${readText(row, "id")}`}>
+                {readText(row, "name")}
+              </AppLink>
+            </td>
+            <td>{describeFrom(row)}</td>
+            <td>{formatDateTime(readText(row, "updatedAt"))}</td>
+          </>
+        )}
+      />
     </>
   );
 };

@@ -48,7 +48,8 @@ describe("the built-in emails", () => {
     expect(builtInEmails).toHaveLength(15);
     expect(new Set(builtInEmails.map((email) => email.name)).size).toBe(15);
     for (const email of builtInEmails) {
-      expect(email.name).toBe(`Wizzaroo - ${email.previousName}`);
+      expect(email.name).toMatch(/^Wizzaroo - /u);
+      expect(email.name.slice("Wizzaroo - ".length)).toBe(email.previousName);
       expect(email.headerName).toBe("Wizzaroo");
       expect(email.footerName).toBe("Wizzaroo");
       expect(email.configurationName).toBe(builtInConfiguration.name);

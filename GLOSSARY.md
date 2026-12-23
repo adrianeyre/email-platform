@@ -22,7 +22,7 @@
 : One part of a Design: Text, Button, Image, Columns, Divider, Spacer or HTML. Every Block can have spacing, a box (background, border and rounding), a "show only if" variable and "hide on phones".
 
 **Built-in email**
-: One of the account and security emails that come with the app as Designs, such as "Reset your password". Add them with `pnpm cli templates:add-built-ins`, or one at a time from the new template gallery.
+: One of the account and security emails that come with the app as Designs, such as "Reset your password". Add them with `pnpm cli templates:add-built-ins`, or one at a time from the new template gallery. They come in sets, one per Application, each with its own Header, Footer and Configuration: "wizzaroo" and "lookout".
 
 **Header** and **Footer**
 : Content shared by Templates, shown above or below a Template's own content when it is sent, such as a logo or legal notes. Each is made in the same designer as a Template. Changing one changes every Template using it, straight away.

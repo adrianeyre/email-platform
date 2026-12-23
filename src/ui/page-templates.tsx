@@ -7,8 +7,12 @@ import {
   SunIcon,
 } from "./icons.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { builtInEmails, builtInParts } from "../templates/built-in-emails.js";
+import {
+  allBuiltInEmails,
+  allBuiltInParts,
+} from "../templates/built-in-sets.js";
 import { partBlocks } from "../templates/compose.js";
+import { ApplicationList } from "./application-list.js";
 import { ApplicationPicker } from "./application-picker.js";
 import { parseDesign, type Design } from "../templates/design/model.js";
 import {
@@ -51,7 +55,6 @@ import {
   AppLink,
   confirmAction,
   CopyButton,
-  EmptyState,
   FailureNotice,
   formatDateTime,
   LoadingState,
@@ -124,55 +127,48 @@ export const TemplatesPage = ({ kind = "template" }: { kind?: EditorKind }) => {
           </AppLink>
         }
       />
-      <LoadingState isLoading={list.isLoading} />
-      <FailureNotice error={list.error} />
-      {rows.length === 0 && !list.isLoading ? (
-        <EmptyState>No {details.plural.toLowerCase()} yet.</EmptyState>
-      ) : (
-        <div
-          className="table-scroll"
-          role="region"
-          aria-label={details.plural}
-          tabIndex={0}
-        >
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                {kind === "template" ? (
-                  <>
-                    <th scope="col">Subject</th>
-                    <th scope="col">Slug</th>
-                  </>
-                ) : (
-                  <th scope="col">ID</th>
-                )}
-                <th scope="col">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={readText(row, "id")}>
-                  <td>
-                    <AppLink href={`${details.path}/${readText(row, "id")}`}>
-                      {readText(row, "name")}
-                    </AppLink>
-                  </td>
-                  {kind === "template" ? (
-                    <>
-                      <td>{readText(row, "subject")}</td>
-                      <td className="mono">{readText(row, "slug")}</td>
-                    </>
-                  ) : (
-                    <td className="mono">{readText(row, "id")}</td>
-                  )}
-                  <td>{formatDateTime(readText(row, "updatedAt"))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <ApplicationList
+        list={list}
+        rows={rows}
+        plural={details.plural.toLowerCase()}
+        textOf={(row) =>
+          ["name", "subject", "slug"]
+            .map((field) => readText(row, field))
+            .join(" ")
+        }
+        head={
+          <>
+            <th scope="col">Name</th>
+            {kind === "template" ? (
+              <>
+                <th scope="col">Subject</th>
+                <th scope="col">Slug</th>
+              </>
+            ) : (
+              <th scope="col">ID</th>
+            )}
+            <th scope="col">Updated</th>
+          </>
+        }
+        renderRow={(row) => (
+          <>
+            <td>
+              <AppLink href={`${details.path}/${readText(row, "id")}`}>
+                {readText(row, "name")}
+              </AppLink>
+            </td>
+            {kind === "template" ? (
+              <>
+                <td>{readText(row, "subject")}</td>
+                <td className="mono">{readText(row, "slug")}</td>
+              </>
+            ) : (
+              <td className="mono">{readText(row, "id")}</td>
+            )}
+            <td>{formatDateTime(readText(row, "updatedAt"))}</td>
+          </>
+        )}
+      />
     </>
   );
 };
@@ -1244,7 +1240,7 @@ const PartStartChooser = ({
             A code editor with Handlebars highlighting.
           </span>
         </button>
-        {builtInParts
+        {allBuiltInParts
           .filter((part) => part.kind === kind)
           .map((part) => (
             <button
@@ -1292,7 +1288,9 @@ const usePartIdsByName = () => {
 };
 
 const StartChooser = ({ onPick }: { onPick: (form: TemplateForm) => void }) => {
-  const categories = [...new Set(builtInEmails.map((email) => email.category))];
+  const categories = [
+    ...new Set(allBuiltInEmails.map((email) => email.category)),
+  ];
   const findPart = usePartIdsByName();
   return (
     <>
@@ -1347,15 +1345,17 @@ const StartChooser = ({ onPick }: { onPick: (form: TemplateForm) => void }) => {
       </div>
       <h2>Start from a built-in email</h2>
       <p className="muted">
-        Account, invite and security emails with their wording ready to go,
-        using the Wizzaroo header, footer and configuration when they exist. Add
-        them all at once with <code>pnpm cli templates:add-built-ins</code>.
+        Wizzaroo&apos;s account, invite and security emails and Lookout&apos;s
+        alert, with their wording ready to go, using their own header, footer
+        and configuration when they exist. Add them all at once with{" "}
+        <code>pnpm cli templates:add-built-ins</code>, with{" "}
+        <code>--set lookout</code> for Lookout&apos;s.
       </p>
       {categories.map((category) => (
         <section key={category} aria-label={category}>
           <h3>{category}</h3>
           <div className="gallery">
-            {builtInEmails
+            {allBuiltInEmails
               .filter((email) => email.category === category)
               .map((email) => (
                 <button

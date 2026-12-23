@@ -21,7 +21,7 @@ import { wizzarooLogoSvg } from "./assets/wizzaroo-logo.js";
 import { slugify } from "./slug.js";
 
 export type BuiltInCategory =
-  "Links" | "Invites" | "Security notices" | "Other notes";
+  "Links" | "Invites" | "Security notices" | "Other notes" | "Alerts";
 
 export const builtInNamePrefix = "Wizzaroo - ";
 
@@ -30,8 +30,8 @@ export interface BuiltInEmail {
   name: string;
   /** What applications send it by as templateSlug, such as "wizzaroo-reset-your-password". It never changes. */
   slug: string;
-  /** Its name before the "Wizzaroo - " prefix, so an older copy can be renamed. */
-  previousName: string;
+  /** Its name before the "Wizzaroo - " prefix, so an older copy can be renamed. Only emails that had one have it. */
+  previousName?: string;
   /** The names of the built-in Header, Footer and Configuration it is sent with. */
   headerName: string;
   footerName: string;

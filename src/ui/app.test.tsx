@@ -17,6 +17,15 @@ const responses: Record<string, { status: number; body: unknown }> = {
           name: "Welcome",
           slug: "welcome",
           subject: "Hi",
+          applicationId: "a1",
+          updatedAt: "2026-11-17T10:00:00Z",
+        },
+        {
+          id: "t3",
+          name: "Alert",
+          slug: "alert",
+          subject: "Down",
+          applicationId: "a2",
           updatedAt: "2026-11-17T10:00:00Z",
         },
       ],
@@ -118,6 +127,15 @@ const responses: Record<string, { status: number; body: unknown }> = {
       isBodyKept: true,
       html: "<p>Hi Grace</p>",
       text: "Hi Grace",
+    },
+  },
+  "/app/applications": {
+    status: 200,
+    body: {
+      applications: [
+        { id: "a1", name: "Wizzaroo" },
+        { id: "a2", name: "Lookout" },
+      ],
     },
   },
   "/app/api-keys": { status: 200, body: { apiKeys: [] } },
@@ -223,6 +241,29 @@ describe("the app", () => {
     const text = await renderAt(path);
     expect(text).toContain("me@example.com");
     expect(text).toContain(expected);
+  });
+
+  it("groups templates by application, and filters them from the page's address", async () => {
+    const headings = () =>
+      [...host.querySelectorAll("h2")].map((item) => item.textContent);
+    await renderAt("/templates");
+    expect(headings()).toEqual(["Lookout (1)", "Wizzaroo (1)"]);
+    act(() => {
+      root.unmount();
+    });
+    root = createRoot(host);
+    await renderAt("/templates?application=a2");
+    expect(headings()).toEqual(["Lookout (1)"]);
+    const select = host.querySelector("select");
+    expect(select?.value).toBe("a2");
+    act(() => {
+      if (select !== null) {
+        select.value = "a1";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(headings()).toEqual(["Wizzaroo (1)"]);
+    expect(window.location.search).toBe("?application=a1");
   });
 
   it.each([
