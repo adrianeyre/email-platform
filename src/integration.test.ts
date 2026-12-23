@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -199,7 +199,7 @@ describe.skipIf(!hasContainerRuntime)("the email app", () => {
   beforeAll(async () => {
     [postgres, mailpit] = await Promise.all([
       new PostgreSqlContainer("postgres:18-alpine").start(),
-      new GenericContainer("axllent/mailpit:v1.34.1")
+      new GenericContainer("axllent/mailpit:v1.35.1")
         .withEnvironment({
           MP_SMTP_AUTH_ACCEPT_ANY: "true",
           MP_SMTP_AUTH_ALLOW_INSECURE: "true",
@@ -1534,6 +1534,64 @@ describe.skipIf(!hasContainerRuntime)("the email app", () => {
       });
     });
 
+    it("adds the Lookout set for its own application, leaving Wizzaroo's alone", async () => {
+      const run = (...args: string[]) =>
+        runCliCommand(database, args, () => Promise.resolve(""));
+      const wizzarooBefore = await database
+        .select()
+        .from(configurations)
+        .where(eq(configurations.name, "Wizzaroo"));
+      const added = await run(
+        "templates:add-built-ins",
+        "--set",
+        "lookout",
+        "--application",
+        "Integration tests",
+      );
+      const again = await run("templates:add-built-ins", "--set", "lookout");
+      const updated = await run(
+        "templates:update-built-ins",
+        "--set",
+        "lookout",
+      );
+      const { outcome } = await sendAndDeliver({
+        to: ["ada@example.com"],
+        templateSlug: "lookout-alert",
+        variables: {
+          title: "Website down: shop",
+          hostName: "home-server",
+          sentAt: "23 December 2026 at 10:48",
+          problems: [{ title: "Website down: shop", detail: "Timed out" }],
+          fixed: [],
+        },
+      });
+      const [mail] = await listMail();
+      const content = await readMail(mail?.ID ?? "");
+
+      expect(added).toContain(
+        "Added 1 built-in email template: Lookout - Alert.",
+      );
+      expect(added).toContain("send from no-reply@adrianeyre.co.uk");
+      expect(again).toContain("Skipped 1");
+      expect(updated).toContain("1 built-in email template.");
+      expect(outcome).toBe("sent");
+      expect(content.Subject).toBe("[home-server] Website down: shop");
+      expect(content.From).toEqual({
+        Name: "Lookout",
+        Address: "no-reply@adrianeyre.co.uk",
+      });
+      expect(content.HTML).toContain("alerts are on for this address");
+      expect(
+        await database
+          .select()
+          .from(configurations)
+          .where(eq(configurations.name, "Wizzaroo")),
+      ).toEqual(wizzarooBefore);
+      await expect(
+        run("templates:add-built-ins", "--set", "nope"),
+      ).rejects.toThrow('There is no built-in set "nope"');
+    });
+
     it("sends from the template's configuration unless the request gives a from address", async () => {
       const configuration = await app("POST", "/app/configurations", {
         name: "Precedence",
@@ -2364,8 +2422,18 @@ describe.skipIf(!hasContainerRuntime)("the email app", () => {
         .where(eq(messages.id, id));
       const byRecipient = await app("GET", "/app/messages?search=findme");
       const failed = await app("GET", "/app/messages?status=failed");
+      const byApplication = await app(
+        "GET",
+        `/app/messages?search=findme&applicationId=${applicationId}`,
+      );
+      const byAnother = await app(
+        "GET",
+        `/app/messages?search=findme&applicationId=${randomUUID()}`,
+      );
       const detail = await app("GET", `/app/messages/${id}`);
 
+      expect(byApplication.json()).toMatchObject({ total: 1 });
+      expect(byAnother.json()).toMatchObject({ total: 0 });
       expect(queuedRow).toEqual({
         html: "<p>Body to read</p>",
         text: "Body to read",
@@ -2671,6 +2739,49 @@ describe.skipIf(!hasContainerRuntime)("the email app", () => {
       } finally {
         await older.$client.end();
         await rm(folder, { recursive: true, force: true });
+      }
+    });
+
+    it('names the "Existing application" that owns the Wizzaroo Configuration "Wizzaroo", keeping its rows', async () => {
+      const rename = await readFile(
+        join(migrationsFolder, "0012_wizzaroo_application.sql"),
+        "utf8",
+      );
+      await database.execute(sql`create database application_rename`);
+      const url = new URL(postgres.getConnectionUri());
+      url.pathname = "/application_rename";
+      const older = openDatabase(url.toString());
+      const names = async () =>
+        (
+          await older.select().from(applications).orderBy(applications.name)
+        ).map((row) => row.name);
+      try {
+        await migrateDatabase(older);
+        const [existing] = await older
+          .insert(applications)
+          .values({ name: "Existing application" })
+          .returning();
+        // Without the Wizzaroo Configuration it could be anyone's, so it keeps its name.
+        await older.execute(sql.raw(rename));
+        expect(await names()).toEqual(["Existing application"]);
+
+        await older.insert(configurations).values({
+          name: "Wizzaroo",
+          fromEmail: "no-reply@example.com",
+          applicationId: existing?.id,
+        });
+        await older.execute(sql.raw(rename));
+        const [row] = await older.select().from(applications);
+        expect(row).toEqual({ ...existing, name: "Wizzaroo" });
+
+        // An install that already has a Wizzaroo is left alone.
+        await older
+          .insert(applications)
+          .values({ name: "Existing application" });
+        await older.execute(sql.raw(rename));
+        expect(await names()).toEqual(["Existing application", "Wizzaroo"]);
+      } finally {
+        await older.$client.end();
       }
     });
   });

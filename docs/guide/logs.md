@@ -10,7 +10,7 @@ Every email the app is asked to send is one row in **Logs**, newest first: those
 - the number of attempts, the provider's message ID and the kind of the last failure ([Sending](sending.md#what-happens-next)), never the provider's reply itself;
 - the template it came from, if any.
 
-Search by recipient, sender or subject, filter by status, and narrow to a time range in the years 1000 to 2999; a time outside them, or a page past the last one the list can reach, is refused with `422`. Open a row to see its details and any error. A queued email also shows its HTML and text, as it will be sent.
+Search by recipient, sender or subject, filter by status or by the application that sent it, and narrow to a time range in the years 1000 to 2999; a time outside them, or a page past the last one the list can reach, is refused with `422`. Open a row to see its details and any error. A queued email also shows its HTML and text, as it will be sent.
 
 ![The Logs page: three Wizzaroo emails to ada@example.com, each sent](../images/ui/logs.png)
 

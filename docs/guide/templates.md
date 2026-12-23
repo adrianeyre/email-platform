@@ -37,7 +37,7 @@ A render past any of them is refused with `422`, naming the part (such as `subje
 
 - **Layouts:** Blank, Simple message (heading, text and button) and Newsletter (banner, columns and footer).
 - **Write HTML by hand.**
-- **Built-in emails:** the [built-in emails](#built-in-emails), grouped as Links, Invites, Security notices and Other notes.
+- **Built-in emails:** the [built-in emails](#built-in-emails), grouped as Links, Invites, Security notices, Other notes and Alerts.
 
 ![The new template gallery, with layouts and built-in emails](../images/designer/gallery.png)
 
@@ -247,9 +247,35 @@ Dates and durations are passed in already formatted, such as `"20 November 2026 
 
 `newEmailMasked` is the new address with its mailbox hidden, such as `a•••@example.com`. The [client package](../../packages/email-client/README.md) has `maskEmailAddress` for it.
 
+### Lookout's alert
+
+[Lookout](https://github.com/adrianeyre/lookout), the dashboard that watches a server, sends its alerts with a set of its own: the **Lookout - Alert** template (`lookout-alert`), the **Lookout** header and footer, and the **Lookout** configuration, which sends from `Lookout <no-reply@adrianeyre.co.uk>`. Add them for their own application, and make its API key:
+
+```sh
+pnpm cli templates:add-built-ins --set lookout --application Lookout
+pnpm cli apikey:create lookout --application Lookout
+```
+
+`--set` chooses which application's built-ins to add or update, and is `wizzaroo` when left out. Each set is given to its own application, so Lookout's key can't send as Wizzaroo.
+
+One email holds every problem Lookout has to report, and every one that is fixed, so it can group them:
+
+| Variable       | What it is                                                                     |
+| -------------- | ------------------------------------------------------------------------------ |
+| `title`        | The heading and, after the server's name, the subject                          |
+| `hostName`     | The server's name                                                              |
+| `sentAt`       | When it was sent, already formatted                                            |
+| `problems`     | A list of `{ "title", "detail" }`, shown in red. An empty list shows nothing   |
+| `fixed`        | A list of `{ "title", "detail" }`, shown in green. An empty list shows nothing |
+| `dashboardUrl` | Optional: where Lookout runs. Left out, there is no **Open Lookout** button    |
+
 ## Which application owns a template
 
 Every template, header, footer and configuration can belong to an **Application**, chosen in its editor's **Application** field, or to none. An API key can replace or delete only its own Application's templates, headers and footers; for any other, `PUT` and `DELETE` answer `404`, as an unknown ID does. A template, header or footer an API key makes belongs to its Application. Users can change and delete everything, and choose or change the owner. See [ADR 0009](../architectural-decision-record/0009-api-keys-belong-to-an-application.md).
+
+The **Templates**, **Headers**, **Footers** and **Configuration** pages list everything under the application that owns it, with those owned by none last. Above the list, **Search** looks in names, subjects, slugs, from addresses and application names, and **Application** shows one application's alone. Both are kept in the page's address, so a filtered list can be bookmarked and is still there on coming back to it. **Logs** can be filtered by the application that sent each email too.
+
+An install from before there were applications has everything under one called "Existing application". When it owns the Wizzaroo configuration, it is renamed "Wizzaroo" on upgrading, and its API keys carry on working. Rename any application under **API keys**.
 
 ## Through the API
 

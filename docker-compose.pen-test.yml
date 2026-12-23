@@ -35,7 +35,7 @@ services:
   # point at it as `mailpit:1025` once the fixtures are loaded. Hardened as production's services are (pen test I4,
   # #182), and not root: the image names no user, so it runs as nobody, on ports above 1024, with its mail in /tmp.
   mailpit:
-    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     user: "65534:65534"
     restart: unless-stopped
     cap_drop:
@@ -59,7 +59,7 @@ services:
   # the image's nginx user (101), not root, read-only and with no capability (#182): it listens above 1024 and writes
   # only its pid, to /tmp.
   entry:
-    image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    image: nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     user: "101:101"
     restart: unless-stopped
     cap_drop:

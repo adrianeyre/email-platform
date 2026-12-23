@@ -590,7 +590,11 @@ describe("pen test I6 (#108): allowBuilds, --frozen-lockfile and the published p
       );
       expect(pack.status, pack.stderr).toBe(0);
       const packed: unknown = JSON.parse(pack.stdout);
-      const entry: unknown = Array.isArray(packed) ? packed[0] : undefined;
+      // npm 11 and before answer a list of packages, npm 12 an object of them by name.
+      const entry: unknown =
+        typeof packed === "object" && packed !== null
+          ? Object.values(packed)[0]
+          : undefined;
       const listed: unknown =
         typeof entry === "object" && entry !== null && "files" in entry
           ? entry.files

@@ -4,13 +4,13 @@ import type { Database } from "../lib/database.js";
 import { and, eq, inArray, isNull, notExists } from "drizzle-orm";
 import { configurations, emailParts, templates } from "../lib/schema.js";
 import { findOrCreateApplication } from "./applications.js";
+import { toPartBody, toTemplateBody } from "../templates/built-in-emails.js";
 import {
-  builtInConfiguration,
-  builtInEmails,
-  builtInParts,
-  toPartBody,
-  toTemplateBody,
-} from "../templates/built-in-emails.js";
+  builtInSets,
+  defaultBuiltInSet,
+  isBuiltInSetName,
+  type BuiltInSet,
+} from "../templates/built-in-sets.js";
 import {
   forgetSmtpPassword,
   resealSmtpPassword,
@@ -30,11 +30,12 @@ export const usage = [
   "  user:create <email>    create a user; prompts for the password",
   "  apikey:create <name> [--application <name>]",
   "                         create an API key for an application (made if new; the key's name if left out) and print it once",
-  "  templates:add-built-ins [--application <name>]",
+  "  templates:add-built-ins [--set <name>] [--application <name>]",
   "                         add the built-in header, footer, configuration and emails that are not there yet,",
   "                         and give them all to the application, so its API keys can change them and send from them",
-  "  templates:update-built-ins [--application <name>]",
+  "  templates:update-built-ins [--set <name>] [--application <name>]",
   "                         replace the built-in header, footer, configuration and emails with this version's",
+  `                         --set is ${Object.keys(builtInSets).join(" or ")}, and ${defaultBuiltInSet} when left out`,
   "  smtp-password:reseal   after changing ENCRYPTION_KEY: prompts for the old key, and seals the saved SMTP password",
   "                         again under ENCRYPTION_KEY",
   "  smtp-password:forget   remove the saved SMTP password, when the key it was saved under is lost; enter it again",
@@ -86,22 +87,33 @@ const runSmtpPasswordCommand = async (
   }
 };
 
-/** The value after `--application`, and the arguments without it. */
-const readApplicationOption = (
+/** The value after an option such as `--application`, and the arguments without the two of them. */
+const readOption = (
   args: readonly string[],
-): { application: string | undefined; rest: string[] } => {
-  const index = args.indexOf("--application");
+  option: "--application" | "--set",
+): { value: string | undefined; rest: string[] } => {
+  const index = args.indexOf(option);
   if (index === -1) {
-    return { application: undefined, rest: [...args] };
+    return { value: undefined, rest: [...args] };
   }
-  const application = args[index + 1];
-  if (application === undefined || application.trim() === "") {
-    throw new CliCommandRefusedError("Give --application a name");
+  const value = args[index + 1];
+  if (value === undefined || value.trim() === "") {
+    throw new CliCommandRefusedError(`Give ${option} a name`);
   }
   return {
-    application,
+    value,
     rest: args.filter((_arg, at) => at !== index && at !== index + 1),
   };
+};
+
+/** The built-in set `--set` names. */
+const findBuiltInSet = (name: string = defaultBuiltInSet): BuiltInSet => {
+  if (!isBuiltInSetName(name)) {
+    throw new CliCommandRefusedError(
+      `There is no built-in set "${name}". Use ${Object.keys(builtInSets).join(" or ")}`,
+    );
+  }
+  return builtInSets[name];
 };
 
 export const runCliCommand = async (
@@ -111,7 +123,11 @@ export const runCliCommand = async (
   /** ENCRYPTION_KEY, which the `smtp-password:reseal` command seals under. */
   encryptionKey?: Buffer,
 ): Promise<string> => {
-  const { application, rest } = readApplicationOption(args);
+  const { value: application, rest: withoutApplication } = readOption(
+    args,
+    "--application",
+  );
+  const { value: setName, rest } = readOption(withoutApplication, "--set");
   const [command, value] = rest;
   if (
     command === "smtp-password:reseal" ||
@@ -146,25 +162,33 @@ export const runCliCommand = async (
     return `Created API key "${apiKey.name}". Store it now; it is not shown again:\n${secret}`;
   }
   if (command === "templates:add-built-ins") {
+    const set = findBuiltInSet(setName);
     return withBuiltInsGivenTo(
       database,
+      set,
       application,
-      await addBuiltInTemplates(database),
+      await addBuiltInTemplates(database, set),
     );
   }
   if (command === "templates:update-built-ins") {
+    const set = findBuiltInSet(setName);
     return withBuiltInsGivenTo(
       database,
+      set,
       application,
-      await updateBuiltInTemplates(database),
+      await updateBuiltInTemplates(database, set),
     );
   }
   throw new CliCommandRefusedError(usage);
 };
 
 /** Adds the built-in Headers and Footers that are missing, and returns every built-in part's ID by kind and name. */
-const ensureBuiltInParts = async (database: Database, isReplacing: boolean) => {
-  for (const part of builtInParts) {
+const ensureBuiltInParts = async (
+  database: Database,
+  set: BuiltInSet,
+  isReplacing: boolean,
+) => {
+  for (const part of set.parts) {
     const values = { ...toPartBody(part), kind: part.kind };
     const insert = database.insert(emailParts).values(values);
     await (isReplacing
@@ -190,9 +214,10 @@ const ensureBuiltInParts = async (database: Database, isReplacing: boolean) => {
 /** Adds the built-in Configuration when it is missing, or replaces its from address, and returns its ID. */
 const ensureBuiltInConfiguration = async (
   database: Database,
+  set: BuiltInSet,
   isReplacing: boolean,
 ): Promise<string | null> => {
-  const values = { ...builtInConfiguration };
+  const values = { ...set.configuration };
   const insert = database.insert(configurations).values(values);
   await (isReplacing
     ? insert.onConflictDoUpdate({
@@ -212,10 +237,11 @@ const ensureBuiltInConfiguration = async (
 };
 
 const builtInTemplateValues = (
+  set: BuiltInSet,
   findPart: (kind: "header" | "footer", name: string) => string | null,
   configurationId: string | null,
 ) =>
-  builtInEmails.map((email) =>
+  set.emails.map((email) =>
     toTemplateBody(email, {
       headerId: findPart("header", email.headerName),
       footerId: findPart("footer", email.footerName),
@@ -224,8 +250,11 @@ const builtInTemplateValues = (
   );
 
 /** Renames built-in emails added before their "Wizzaroo - " prefix, keeping their IDs, unless the new name is taken. */
-const renamePreviousBuiltIns = async (database: Database) => {
-  for (const email of builtInEmails) {
+const renamePreviousBuiltIns = async (database: Database, set: BuiltInSet) => {
+  for (const email of set.emails) {
+    if (email.previousName === undefined) {
+      continue;
+    }
     await database
       .update(templates)
       .set({ name: email.name })
@@ -249,13 +278,18 @@ const renamePreviousBuiltIns = async (database: Database) => {
  */
 export const addBuiltInTemplates = async (
   database: Database,
+  set: BuiltInSet,
 ): Promise<string> => {
-  await renamePreviousBuiltIns(database);
-  const findPart = await ensureBuiltInParts(database, false);
-  const configurationId = await ensureBuiltInConfiguration(database, false);
+  await renamePreviousBuiltIns(database, set);
+  const findPart = await ensureBuiltInParts(database, set, false);
+  const configurationId = await ensureBuiltInConfiguration(
+    database,
+    set,
+    false,
+  );
   const added = await database
     .insert(templates)
-    .values(builtInTemplateValues(findPart, configurationId))
+    .values(builtInTemplateValues(set, findPart, configurationId))
     .onConflictDoNothing()
     .returning({ name: templates.name });
   // Built-in emails added before there were Configurations get the built-in one too.
@@ -266,14 +300,14 @@ export const addBuiltInTemplates = async (
       and(
         inArray(
           templates.name,
-          builtInEmails.map((email) => email.name),
+          set.emails.map((email) => email.name),
         ),
         isNull(templates.configurationId),
       ),
     );
-  const skipped = builtInEmails.length - added.length;
+  const skipped = set.emails.length - added.length;
   return [
-    `Added ${String(added.length)} built-in email templates${added.length === 0 ? "" : `: ${added.map((row) => row.name).join(", ")}`}.`,
+    `Added ${String(added.length)} built-in email ${added.length === 1 ? "template" : "templates"}${added.length === 0 ? "" : `: ${added.map((row) => row.name).join(", ")}`}.`,
     ...(skipped === 0
       ? []
       : [`Skipped ${String(skipped)} whose name or slug is already used.`]),
@@ -286,12 +320,13 @@ export const addBuiltInTemplates = async (
  */
 export const updateBuiltInTemplates = async (
   database: Database,
+  set: BuiltInSet,
 ): Promise<string> => {
-  await renamePreviousBuiltIns(database);
-  const findPart = await ensureBuiltInParts(database, true);
-  const configurationId = await ensureBuiltInConfiguration(database, true);
+  await renamePreviousBuiltIns(database, set);
+  const findPart = await ensureBuiltInParts(database, set, true);
+  const configurationId = await ensureBuiltInConfiguration(database, set, true);
   const skipped: string[] = [];
-  for (const values of builtInTemplateValues(findPart, configurationId)) {
+  for (const values of builtInTemplateValues(set, findPart, configurationId)) {
     const [existing] = await database
       .select({ id: templates.id, slug: templates.slug })
       .from(templates)
@@ -329,7 +364,7 @@ export const updateBuiltInTemplates = async (
       .where(eq(templates.id, existing.id));
   }
   return [
-    `Updated ${String(builtInParts.length)} built-in headers and footers and ${String(builtInEmails.length - skipped.length)} built-in email templates.`,
+    `Updated ${String(set.parts.length)} built-in headers and footers and ${String(set.emails.length - skipped.length)} built-in email ${set.emails.length - skipped.length === 1 ? "template" : "templates"}.`,
     ...(skipped.length === 0
       ? []
       : [
@@ -341,6 +376,7 @@ export const updateBuiltInTemplates = async (
 /** Gives the built-in Header, Footer, Configuration and emails to the Application named, when one is, made if new. */
 const withBuiltInsGivenTo = async (
   database: Database,
+  set: BuiltInSet,
   applicationName: string | undefined,
   report: string,
 ): Promise<string> => {
@@ -355,23 +391,23 @@ const withBuiltInsGivenTo = async (
     .where(
       inArray(
         emailParts.name,
-        builtInParts.map((part) => part.name),
+        set.parts.map((part) => part.name),
       ),
     );
   await database
     .update(configurations)
     .set(owner)
-    .where(eq(configurations.name, builtInConfiguration.name));
+    .where(eq(configurations.name, set.configuration.name));
   await database
     .update(templates)
     .set(owner)
     .where(
       inArray(
         templates.name,
-        builtInEmails.map((email) => email.name),
+        set.emails.map((email) => email.name),
       ),
     );
-  return `${report}\nGave them to the application "${application.name}": its API keys can change them and send from ${builtInConfiguration.fromEmail}.`;
+  return `${report}\nGave them to the application "${application.name}": its API keys can change them and send from ${set.configuration.fromEmail}.`;
 };
 
 export const readPasswordFromTerminal: ReadPassword = async (prompt) => {

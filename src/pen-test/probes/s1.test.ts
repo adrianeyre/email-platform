@@ -157,9 +157,8 @@ describe.skipIf(!hasContainerRuntime)(
       expect(headers).toContain(
         'From: "Evil X-Injected":from <orders@second-app.pen-test.invalid>;',
       );
-      expect(headers).toContain(
-        'Reply-To: "reply@s1.pen-test.invalid X-Injected":;',
-      );
+      // Since Nodemailer 11 an address group with no address in it is left out, rather than sent as an empty one.
+      expect(headers).not.toContain("Reply-To:");
     });
 
     it("keeps CR and LF in a Configuration's from name but folds them when sending, so no header is injected", async () => {
