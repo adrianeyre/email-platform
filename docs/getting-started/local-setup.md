@@ -4,7 +4,7 @@ Run Email Platform on your own machine, send your first email, and find the comm
 
 ## Prerequisites
 
-- **Node.js 26** and **pnpm 12.21** (pinned in `package.json` under `packageManager`).
+- **Node.js 26** and **pnpm 12.30** (pinned in `package.json` under `packageManager`).
 - **Docker** with Compose. The dev stack runs Postgres and Mailpit. The tests start their own containers through Testcontainers.
 
 ## Run it

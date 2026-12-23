@@ -7,3 +7,9 @@ allowBuilds:
   protobufjs: false
   ssh2: false
   "@fastify/pre-commit": true
+
+# html-to-text's htmlparser2 still asks for domutils 3, which has high advisories fixed only in 4.1 (GHSA-42h4-gpjh-8xhf,
+# GHSA-67qx-9g9r-35qr). It uses nothing of domutils but the feed reader it re-exports, which the app never calls.
+# Remove this once html-to-text depends on a fixed release itself.
+overrides:
+  htmlparser2>domutils: ^4.1.0

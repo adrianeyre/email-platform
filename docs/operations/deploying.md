@@ -100,7 +100,7 @@ For the backup image, then look up the package versions the new Alpine base carr
 docker run --rm postgres:18-alpine@sha256:<digest> sh -c 'apk update >/dev/null && apk policy age rclone'
 ```
 
-Alpine's repository keeps only the newest build of each package, so when it publishes a new `age` or `rclone` the pinned one is gone, and `docker compose build` stops at `apk add` with `unable to select packages`. That is the pin working: nothing changes until the versions are bumped in the checkout. Run `pnpm test` after a bump, as `src/backup-restore.test.ts` builds the backup image and runs a backup and a restore with it. The tests' own Testcontainers images (`postgres:18-alpine`, `axllent/mailpit:v1.34.1` in `src/`) are still named by tag.
+Alpine's repository keeps only the newest build of each package, so when it publishes a new `age` or `rclone` the pinned one is gone, and `docker compose build` stops at `apk add` with `unable to select packages`. That is the pin working: nothing changes until the versions are bumped in the checkout. Run `pnpm test` after a bump, as `src/backup-restore.test.ts` builds the backup image and runs a backup and a restore with it. The tests' own Testcontainers images (`postgres:18-alpine`, `axllent/mailpit:v1.35.1` in `src/`) are still named by tag.
 
 Nothing proposes these bumps yet. Dependabot could: a `docker` ecosystem entry in `.github/dependabot.yml` watches `FROM` lines and Compose images and updates digests, though not the `apk` versions.
 

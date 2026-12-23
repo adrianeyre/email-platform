@@ -90,7 +90,7 @@ Everything lives in the app's own Postgres, which runs in Docker: users, API key
 
 ## Quick start
 
-You need Node.js 26, pnpm 12.21 and Docker.
+You need Node.js 26, pnpm 12.30 and Docker.
 
 ```sh
 pnpm install
