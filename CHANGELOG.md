@@ -1,3 +1,9 @@
+## [1.4.1](https://github.com/adrianeyre/email-platform/compare/v1.4.0...v1.4.1) (2026-12-23)
+
+### Bug Fixes
+
+* put the API key form's fields and button on one row ([0238c2c](https://github.com/adrianeyre/email-platform/commit/0238c2ce168313cc500af66aab515ba6cdc16b67))
+
 ## [1.4.0](https://github.com/adrianeyre/email-platform/compare/v1.3.0...v1.4.0) (2026-12-23)
 
 ### Features
