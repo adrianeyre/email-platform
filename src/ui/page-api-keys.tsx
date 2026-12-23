@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   readCreator,
   readRecords,
@@ -19,11 +19,15 @@ import {
   useActionRunner,
 } from "./ui-parts.js";
 import { useApiData } from "./use-api-data.js";
-import { ApplicationNameField } from "./application-picker.js";
+import {
+  ApplicationNameField,
+  ApplicationNameHint,
+} from "./application-picker.js";
 import { ApplicationsPanel } from "./applications-panel.js";
 
 export const ApiKeysPage = () => {
   const keys = useApiData("/app/api-keys");
+  const applicationHintId = useId();
   const [name, setName] = useState("");
   const applications = useApiData("/app/applications");
   const [application, setApplication] = useState("");
@@ -42,7 +46,7 @@ export const ApiKeysPage = () => {
         description="Your applications send email with an API key as a Bearer token. A key is shown once, when it is created."
       />
       <form
-        className="inline-form"
+        className="inline-form api-key-form"
         onSubmit={submitForm(() => {
           runAction(
             () =>
@@ -73,6 +77,7 @@ export const ApiKeysPage = () => {
           names={readRecords(applications.data, "applications").map((row) =>
             readText(row, "name"),
           )}
+          hintId={applicationHintId}
         />
         <PasswordField
           label="Your current password"
@@ -87,6 +92,7 @@ export const ApiKeysPage = () => {
         >
           Create API key
         </button>
+        <ApplicationNameHint id={applicationHintId} />
       </form>
       {newSecret === undefined ? null : (
         <div className="notice notice-success" role="status">

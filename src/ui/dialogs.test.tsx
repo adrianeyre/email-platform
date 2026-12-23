@@ -310,6 +310,10 @@ describe("the API keys page", () => {
       }
       return input;
     };
+    const hintId = field("Application").getAttribute("aria-describedby");
+    expect(host.querySelector(`[id="${hintId ?? ""}"]`)?.textContent).toContain(
+      "pick one or type a new name",
+    );
     await typeInto(field("Name"), "Shop 2");
     await typeInto(field("Application"), "Shop app");
     expect(button("Create API key").disabled).toBe(true);

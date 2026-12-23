@@ -8,11 +8,14 @@ export const ApplicationNameField = ({
   value,
   onChange,
   names,
+  hintId,
 }: {
   value: string;
   onChange: (name: string) => void;
   /** The Applications there are, offered as the field is typed in. */
   names: readonly string[];
+  /** The element that explains the field: an ApplicationNameHint, placed by the form. */
+  hintId: string;
 }) => {
   const id = useId();
   return (
@@ -25,7 +28,7 @@ export const ApplicationNameField = ({
         value={value}
         required
         aria-required
-        aria-describedby={`${id}-hint`}
+        aria-describedby={hintId}
         list={`${id}-list`}
         placeholder="My app"
         autoComplete="off"
@@ -38,14 +41,18 @@ export const ApplicationNameField = ({
           <option key={name} value={name} />
         ))}
       </datalist>
-      <span className="field-hint" id={`${id}-hint`}>
-        Pick one or type a new name. The key can change only this
-        application&apos;s templates, headers and footers, send only from its
-        configurations&apos; addresses or the default, and read only its emails.
-      </span>
     </label>
   );
 };
+
+/** What the Application of a new API Key means. Apart from its field, so its length doesn't widen the field. */
+export const ApplicationNameHint = ({ id }: { id: string }) => (
+  <p className="field-hint" id={id}>
+    Application: pick one or type a new name. The key can change only this
+    application&apos;s templates, headers and footers, send only from its
+    configurations&apos; addresses or the default, and read only its emails.
+  </p>
+);
 
 /**
  * Chooses the Application that owns a Template, Header, Footer or Configuration, or none. Users can always change it;
